@@ -101,6 +101,14 @@ const workersOptions = ref([
     label: 'Paulina Orzeł',
     value: 'porzelreperaturki',
   },
+  {
+    label: 'Jolanta Jonik',
+    value: 'jjonikreperaturki',
+  },
+  {
+    label: 'Kacper Orzeł',
+    value: 'korzelreperaturki',
+  },
 ]);
 
 const selectedWorker = ref('everyone');

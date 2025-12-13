@@ -7,6 +7,7 @@ import {
   NImage,
   NDropdown,
   NButton,
+  NCard,
 } from 'naive-ui';
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import moment from 'moment';
@@ -19,7 +20,24 @@ let intervalId: ReturnType<typeof setInterval> | undefined;
 
 interface ResponseDataModel {
   data: RemainingPackageModel[];
+  orderDetails: OrderDetails | null;
   count: number;
+}
+
+interface OrderDetails {
+  products: OrderProduct[];
+  user_comments: string;
+  payment_method: string;
+  custom_extra_fields: {
+    [id: string]: string;
+  };
+}
+
+interface OrderProduct {
+  images: Record<string, string> | null;
+  sku: string;
+  name: string;
+  quantity: number;
 }
 
 interface RemainingPackageModel {
@@ -31,16 +49,7 @@ interface RemainingPackageModel {
 onMounted(async () => {
   loadData();
   initializeSocketListening();
-  // intervalId = setInterval(() => {
-  //   loadData();
-  // }, 300000);
 });
-
-// onBeforeUnmount(() => {
-//   if (intervalId) {
-//     clearInterval(intervalId);
-//   }
-// });
 
 const message = useMessage();
 
@@ -69,6 +78,7 @@ const loadData = async () => {
   });
   try {
     const response = await axios.get('/packing/remaining');
+    console.log(response);
 
     if (response.status === 200) {
       responseData.value = response.data;
@@ -186,10 +196,6 @@ const fillCarriersDropdown = () => {
 };
 
 const handleCarrierSelect = (key: string | number) => {
-  console.log(responseData.value);
-  console.log(tableData.value);
-  console.log(key);
-
   let newArrayWithOnlySelectedCarrier: RemainingPackageModel[] = [];
 
   for (let i = 0; i < responseData.value!.data.length; i++) {
@@ -202,8 +208,6 @@ const handleCarrierSelect = (key: string | number) => {
     });
   }
 
-  console.log(newArrayWithOnlySelectedCarrier);
-
   tableData.value! = newArrayWithOnlySelectedCarrier;
 };
 </script>
@@ -213,16 +217,9 @@ const handleCarrierSelect = (key: string | number) => {
     <h1 :class="{ bigger: sessionStore.isWarehouse && !sessionStore.isAdmin }">
       Zamówienia do spakowania: {{ responseData?.count }}
     </h1>
-    <h3>Zamówienia spakowane dzisiaj: {{ packedToday }}</h3>
+    <!-- <h3>Zamówienia spakowane dzisiajjjjjj: {{ packedToday }}</h3> -->
     <div class="content-wrapper">
       <n-spin size="large" :show="loadingData">
-        <!-- <h4 v-if="!responseData && !loadingData">Brak paczek do spakowania</h4>
-        <h4 v-if="!responseData && loadingData">
-          Ładuję dane o paczkach do spakowania
-        </h4>
-        <h4 v-if="responseData">
-          Liczba paczek do spakowania: {{ responseData.count }}
-        </h4> -->
         <div
           class="select-carrier"
           v-if="!sessionStore.isWarehouse || sessionStore.isAdmin"
@@ -295,6 +292,7 @@ const handleCarrierSelect = (key: string | number) => {
             </tr>
           </tbody>
         </n-table>
+
         <div
           v-if="
             responseData?.count &&
@@ -304,22 +302,104 @@ const handleCarrierSelect = (key: string | number) => {
             sessionStore.isWarehouse &&
             !sessionStore.isAdmin
           "
-          class="order-to-pack-link"
+          class="order-to-pack-container"
         >
-          <a
-            v-bind:href="
-              'https://panel-d.baselinker.com/orders.php#order:' +
-              tableData[0].baselinkerID
-            "
-            target="_blank"
-          >
-            <vue-barcode width="800" :value="tableData[0].baselinkerID"
-          /></a>
-          <n-button
-            type="success"
-            @click="setAsPacked(tableData[0].baselinkerID)"
-            >Oznacz jako spakowane</n-button
-          >
+          <div class="card-wrapper">
+            <n-card title="Produkty zamówienia" :segmented="{ content: true }">
+              <div
+                v-if="responseData?.orderDetails?.products?.length"
+                class="products-list"
+              >
+                <div
+                  v-for="(product, index) in responseData.orderDetails.products"
+                  :key="index"
+                >
+                  <div class="product-row">
+                    <n-image
+                      v-if="product.images"
+                      width="80"
+                      height="80"
+                      object-fit="contain"
+                      :src="Object.values(product.images)[0]"
+                    />
+
+                    <div class="product-info">
+                      <div class="product-name">{{ product.name }}</div>
+                      <div class="product-sku">SKU: {{ product.sku }}</div>
+                      <div class="product-qty">× {{ product.quantity }}</div>
+                    </div>
+                  </div>
+
+                  <hr class="product-separator" />
+                </div>
+              </div>
+
+              <div v-else class="no-products">Brak produktów w zamówieniu</div>
+            </n-card>
+          </div>
+          <div class="card-wrapper">
+            <n-card
+              title="Aktualnie pakowane zamówienie"
+              :segmented="{
+                content: true,
+              }"
+            >
+              <div class="order-to-pack-link">
+                <a
+                  v-bind:href="
+                    'https://panel-d.baselinker.com/orders.php#order:' +
+                    tableData[0].baselinkerID
+                  "
+                  target="_blank"
+                >
+                  <vue-barcode width="800" :value="tableData[0].baselinkerID"
+                /></a>
+                <n-button
+                  type="success"
+                  @click="setAsPacked(tableData[0].baselinkerID)"
+                  >Oznacz jako spakowane</n-button
+                >
+              </div>
+            </n-card>
+          </div>
+          <div class="card-wrapper">
+            <n-card
+              title="Wiadomość od klienta"
+              :segmented="{
+                content: true,
+              }"
+            >
+              <div v-if="responseData?.orderDetails">
+                <div class="client-message">
+                  {{
+                    responseData.orderDetails?.user_comments ||
+                    'Brak uwag klienta'
+                  }}
+                </div>
+                <div class="delivery-info">
+                  <div class="delivery-item">
+                    <span class="label">Kurier</span>
+                    <span class="value">
+                      {{
+                        responseData.orderDetails.custom_extra_fields[77990] ||
+                        '—'
+                      }}
+                    </span>
+                  </div>
+
+                  <div class="delivery-item">
+                    <span class="label">Płatność</span>
+                    <span class="value">
+                      {{ responseData.orderDetails.payment_method }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="no-order-details">
+                Brak sczegółów zamówienia
+              </div>
+            </n-card>
+          </div>
         </div>
       </n-spin>
     </div>
@@ -329,6 +409,9 @@ const handleCarrierSelect = (key: string | number) => {
 <style lang="scss" scoped>
 .remaining-wrapper {
   .content-wrapper {
+    /* =====================
+       FILTRY / SELECT
+    ====================== */
     .select-carrier {
       display: flex;
       gap: 2rem;
@@ -336,6 +419,10 @@ const handleCarrierSelect = (key: string | number) => {
       justify-content: center;
       padding-bottom: 1rem;
     }
+
+    /* =====================
+       TABELA
+    ====================== */
     table {
       tbody {
         tr {
@@ -345,23 +432,128 @@ const handleCarrierSelect = (key: string | number) => {
         }
       }
     }
+
+    /* =====================
+       KONTENER KART
+    ====================== */
+    .order-to-pack-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2rem;
+      align-items: flex-start;
+
+      > .card-wrapper {
+        flex: 1 1 300px;
+      }
+    }
+
+    /* =====================
+       AKTUALNIE PAKOWANE
+    ====================== */
     .order-to-pack-link {
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
       gap: 2rem;
       text-decoration: none;
-      width: 100%;
 
       canvas {
         width: 25rem;
       }
     }
+
+    /* =====================
+       WIADOMOŚĆ OD KLIENTA
+    ====================== */
+    .client-message {
+      padding: 0.75rem;
+      border-radius: 6px;
+      background-color: rgba(100, 108, 255, 0.08);
+      font-size: 0.95rem;
+    }
+
+    /* =====================
+       DOSTAWA / PŁATNOŚĆ
+    ====================== */
+    .delivery-info {
+      margin-top: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+
+      .delivery-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.6rem 0.75rem;
+        border-radius: 6px;
+        background-color: rgba(255, 255, 255, 0.05);
+
+        .label {
+          font-size: 0.8rem;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          color: #888;
+        }
+
+        .value {
+          font-weight: 500;
+          color: inherit;
+        }
+      }
+    }
   }
 
+  /* =====================
+     NAGŁÓWEK
+  ====================== */
   .bigger {
     font-size: 5rem;
+  }
+
+  /* =====================
+     LISTA PRODUKTÓW
+  ====================== */
+  .product-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.5rem 0;
+  }
+
+  .product-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center; // <<< to wyrównuje do środka zdjęcia
+    gap: 0.15rem;
+  }
+
+  .product-name {
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .product-sku {
+    font-size: 0.85rem;
+    color: #888;
+  }
+
+  .product-qty {
+    font-size: 0.85rem;
+    color: #aaa;
+  }
+
+  .product-separator {
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    margin: 0.5rem 0;
+  }
+
+  .no-products,
+  .no-order-details {
+    font-style: italic;
+    color: #888;
   }
 }
 </style>

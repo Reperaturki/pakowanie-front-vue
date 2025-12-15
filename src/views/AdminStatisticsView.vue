@@ -9,7 +9,7 @@ import {
   NSwitch,
   NPagination,
 } from 'naive-ui';
-import { ref, onMounted, watch, onBeforeUnmount } from 'vue';
+import { ref, onMounted, watch, onBeforeUnmount, computed } from 'vue';
 import moment from 'moment';
 import type { User } from './StatisticsView.vue';
 import { Line } from 'vue-chartjs';
@@ -80,36 +80,39 @@ interface ChartData {
 
 const message = useMessage();
 
-const workersOptions = ref([
-  {
-    label: 'Wszyscy',
-    value: 'everyone',
-  },
-  {
-    label: 'Dawid Orzeł',
-    value: 'dorzelreperaturki',
-  },
-  {
-    label: 'Renata Jonik',
-    value: 'rjonikreperaturki',
-  },
-  {
-    label: 'Grażyna Błaż',
-    value: 'gblazreperaturki',
-  },
-  {
-    label: 'Paulina Orzeł',
-    value: 'porzelreperaturki',
-  },
-  {
-    label: 'Jolanta Jonik',
-    value: 'jjonikreperaturki',
-  },
-  {
-    label: 'Kacper Orzeł',
-    value: 'korzelreperaturki',
-  },
-]);
+const workersOptions = computed(() => {
+  const options = [
+    {
+      label: 'Wszyscy',
+      value: 'everyone',
+    },
+  ];
+
+  if (!responseData.value?.data) return options;
+
+  const usersMap = new Map<string, string>();
+
+  responseData.value.data.forEach((item) => {
+    if (!item.user) return;
+
+    const fullName = `${item.user.firstName} ${item.user.lastName}`;
+
+    usersMap.set(item.user.login, fullName);
+  });
+
+  for (const [login, fullName] of usersMap) {
+    options.push({
+      label: fullName,
+      value: login,
+    });
+  }
+
+  return options;
+});
+
+const isSplitSwitchDisabled = computed(() => {
+  return selectedWorker.value !== 'everyone';
+});
 
 const selectedWorker = ref('everyone');
 
@@ -119,7 +122,6 @@ const responseData = ref<null | ResponseDataModelForAdmin>(null);
 
 const chartSelected = ref<boolean>(false);
 const splitChartPerWorker = ref<boolean>(false);
-const page = ref<number>(1);
 
 const dateRange = ref<[number, number]>([
   moment().valueOf(),
@@ -149,16 +151,6 @@ const packedOrdersCount = ref();
 
 const packedOrdersCountSplittedByWorker = ref();
 
-watch(splitChartPerWorker, (oldValue, newValue) => {
-  if (newValue === false) {
-    usedColors = [];
-    updateChartData('employee');
-  }
-  if (newValue === true) {
-    updateChartData('time');
-  }
-});
-
 let usedColors: string[] = [];
 
 let chartData = ref({
@@ -186,7 +178,6 @@ const loadData = async () => {
     const params: any = {
       startDate,
       endDate,
-      page: page.value,
     };
 
     if (selectedWorker.value !== 'everyone')
@@ -262,21 +253,6 @@ const countPackedOrders = () => {
     }
   }
 
-  // const reducedData = responseData.value?.data.reduce(
-  //   (acc: any, order: DataArrayForAdmin) => {
-  //     const time = moment(order.updatedAt).format(format);
-
-  //     if (!acc[time]) {
-  //       acc[time] = 0;
-  //     }
-
-  //     acc[time]++;
-
-  //     return acc;
-  //   },
-  //   {},
-  // );
-
   for (const key in responseData.value?.data) {
     const currentDateOrTime = moment(
       //@ts-expect-error
@@ -287,17 +263,6 @@ const countPackedOrders = () => {
   }
 
   return sortedTimes;
-  // const sortedTimes = Object.keys(reducedData).sort(([a], [b]) =>
-  //   a < b ? -1 : 1,
-  // );
-
-  // const sortedDataMap = new Map<string, number>();
-
-  // sortedTimes.forEach((key) => {
-  //   sortedDataMap.set(key, reducedData[key]);
-  // });
-
-  // return sortedDataMap;
 };
 
 const countPackedOrdersByEmployee = () => {
@@ -306,12 +271,15 @@ const countPackedOrdersByEmployee = () => {
   const diffDays = end.diff(start, 'days');
   const diffMonth = end.diff(start, 'month');
 
-  const sortedTimes: { [key: string]: { [key: string]: number } } = {
-    'Dawid Orzeł': {},
-    'Renata Jonik': {},
-    'Grażyna Błaż': {},
-    'Paulina Orzeł': {},
-  };
+  const employees = workersOptions.value
+    .filter((w) => w.value !== 'everyone')
+    .map((w) => w.label);
+
+  const sortedTimes: Record<string, Record<string, number>> = {};
+
+  for (const employee of employees) {
+    sortedTimes[employee] = {};
+  }
 
   let format: string;
   if (diffDays <= 1) {
@@ -366,8 +334,6 @@ const countPackedOrdersByEmployee = () => {
       responseData.value?.data[key].updatedAt,
     ).format(format);
 
-    console.log(currentDateOrTime);
-
     //@ts-expect-error
     if (!responseData.value?.data[key].user) {
       continue;
@@ -380,80 +346,16 @@ const countPackedOrdersByEmployee = () => {
       // @ts-expect-error
       responseData.value?.data[key].user.lastName;
 
-    console.log(employee);
-
     sortedTimes[employee][currentDateOrTime]++;
   }
 
-  // const reducedData = responseData.value?.data.reduce(
-  //   (acc: any, order: DataArrayForAdmin) => {
-  //     const time = moment(order.updatedAt).format(format);
-  //     const employee = order.user.firstName + ' ' + order.user.lastName;
-
-  //     if (!acc[employee]) {
-  //       acc[employee] = {};
-  //     }
-
-  //     if (!acc[employee][time]) {
-  //       acc[employee][time] = 0;
-  //     }
-
-  //     acc[employee][time]++;
-
-  //     return acc;
-  //   },
-  //   {},
-  // );
-
-  // return reducedData;
-
-  // const employees: { [key: string]: { [key: string]: number } } = {};
-
-  // for (const key in responseData.value?.data) {
-  //   const employee =
-  //     // @ts-expect-error
-  //     responseData.value?.data[key].user.firstName +
-  //     ' ' +
-  //     // @ts-expect-error
-  //     responseData.value?.data[key].user.lastName;
-
-  //   if (!employees[employee]) {
-  //     employees[employee] = { ...sortedTimes };
-  //   }
-
-  //   const currentDateOrTime = moment(
-  //     //@ts-expect-error
-  //     responseData.value?.data[key].updatedAt,
-  //   ).format(format);
-
-  //   employees[employee][currentDateOrTime]++;
-  // }
-
-  // return employees;
-
   return sortedTimes;
-
-  // const sortedData: EmployeeOrders = {};
-
-  // for (const employee in reducedData) {
-  //   const sortedTimes = Object.entries(reducedData[employee]).sort(([a], [b]) =>
-  //     a < b ? -1 : 1,
-  //   );
-
-  //   sortedData[employee] = sortedTimes.reduce((acc: any, [time, count]) => {
-  //     acc[time] = count;
-  //     return acc;
-  //   }, {});
-  // }
-
-  // return sortedData;
 };
 
 const updateChartData = (view: 'employee' | 'time') => {
   if (view === 'time') {
     const color = getRandomColor('sialabala');
     chartData.value = {
-      // labels: Array.from(packedOrdersCount.value.keys()),
       labels: Object.keys(packedOrdersCount.value),
       datasets: [
         {
@@ -461,7 +363,6 @@ const updateChartData = (view: 'employee' | 'time') => {
           backgroundColor: color,
           borderColor: color,
           color: getRandomColor('sialabala2'),
-          // data: Array.from(packedOrdersCount.value.values()),
           data: Object.values(packedOrdersCount.value),
         },
       ],
@@ -479,21 +380,14 @@ const updateChartData = (view: 'employee' | 'time') => {
 };
 
 const transformDataToChartFormat = (data: EmployeeOrders): ChartData => {
-  // const labelsSet = new Set<string>();
   let labels: any[] = [];
   const datasets: ChartDataset[] = [];
 
   for (const employee in data) {
     for (const date in data[employee]) {
-      // labelsSet.add(date);
-      // labelsSet.push(date);
       if (!labels.includes(date)) labels.push(date);
     }
   }
-
-  // const labels = Array.from(labelsSet).sort((a: any, b: any) =>
-  //   parseInt(a) < parseInt(b) ? -1 : 1,
-  // );
 
   for (const employee in data) {
     const employeeData = data[employee];
@@ -582,9 +476,29 @@ const getRandomColor = (id: string) => {
 
 const chartOptions = { responsive: true };
 
-watch(page, async (oldValue, newValue) => {
-  if (newValue !== oldValue) {
-    await loadData();
+watch(workersOptions, (options) => {
+  const exists = options.some((o) => o.value === selectedWorker.value);
+
+  if (!exists) {
+    selectedWorker.value = 'everyone';
+  }
+});
+
+watch(selectedWorker, (newWorker) => {
+  splitChartPerWorker.value = newWorker !== 'everyone';
+});
+
+watch(splitChartPerWorker, (oldValue, newValue) => {
+  if (selectedWorker.value !== 'everyone') {
+    splitChartPerWorker.value = true;
+  }
+
+  if (newValue === false) {
+    usedColors = [];
+    updateChartData('employee');
+  }
+  if (newValue === true) {
+    updateChartData('time');
   }
 });
 </script>
@@ -651,7 +565,7 @@ watch(page, async (oldValue, newValue) => {
             </thead>
             <tbody>
               <tr v-for="(data, index) in responseData!.data">
-                <td>{{ page > 1 ? index + page * 100 + 1 : index + 1 }}</td>
+                <td>{{ index + 1 }}</td>
                 <td>
                   {{ data.user ? data.user.firstName : 'Widmo' }}
                   {{ data.user ? data.user.lastName : '' }}
@@ -672,17 +586,12 @@ watch(page, async (oldValue, newValue) => {
             </tbody>
           </n-table>
           <br />
-          <n-pagination
-            v-if="!chartSelected && responseData?.packedOrdersForSelectedTimePeriodAndWorker! > 0"
-            simple
-            v-model:page="page"
-            :page-count="
-              Math.ceil(responseData?.packedOrdersForSelectedTimePeriodAndWorker! / 100)
-            "
-          />
         </div>
         <div class="chart-view-wrapper" v-if="chartSelected">
-          <n-switch v-model:value="splitChartPerWorker">
+          <n-switch
+            v-model:value="splitChartPerWorker"
+            :disabled="isSplitSwitchDisabled"
+          >
             <template #checked>Wykres łączony</template>
             <template #unchecked>Osobne wykresy</template>
           </n-switch>

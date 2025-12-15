@@ -1,0 +1,22 @@
+<svg width="700" height="160" viewBox="0 0 700 160" xmlns="http://www.w3.org/2000/svg">
+  <!-- Tło (opcjonalne) -->
+  <rect width="100%" height="100%" fill="white"></rect>
+
+  <!-- Tekst -->
+  <text x="40" y="105" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="900" fill="#000000" letter-spacing="-2">
+    mini
+    <tspan font-weight="700">kurier</tspan>
+  </text>
+
+  <!-- Słońce (mocno w prawo) -->
+  <circle cx="610" cy="85" r="42" fill="#FFC72C"></circle>
+
+  <!-- Promienie lewa / góra -->
+  <path d="M570 60 L540 30" stroke="#FFC72C" stroke-width="10" stroke-linecap="round"></path>
+  <path d="M595 50 L575 15" stroke="#FFC72C" stroke-width="10" stroke-linecap="round"></path>
+  <path d="M620 45 L620 10" stroke="#FFC72C" stroke-width="10" stroke-linecap="round"></path>
+
+  <!-- Promienie prawa strona -->
+  <path d="M650 60 L680 35" stroke="#FFC72C" stroke-width="10" stroke-linecap="round"></path>
+  <path d="M655 85 L690 85" stroke="#FFC72C" stroke-width="10" stroke-linecap="round"></path>
+</svg>

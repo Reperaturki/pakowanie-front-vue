@@ -8,7 +8,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'https://pakowanie.reperaturki.pl',
+        target: 'https://api.reperaturki.pl',
         changeOrigin: true,
         secure: true, // backend ma HTTPS
         ws: true, // jeśli masz sockety

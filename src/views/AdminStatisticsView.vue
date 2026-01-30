@@ -149,29 +149,15 @@ const packedOrdersCount = ref();
 
 const packedOrdersCountSplittedByWorker = ref();
 
-watch(splitChartPerWorker, (oldValue, newValue) => {
-  if (newValue === false) {
-    usedColors = [];
-    updateChartData('employee');
-  }
-  if (newValue === true) {
-    updateChartData('time');
-  }
+watch(splitChartPerWorker, (newValue) => {
+  updateChartData(newValue ? 'employee' : 'time');
 });
 
 let usedColors: string[] = [];
 
-let chartData = ref({
-  labels: ['Ilość'],
-  datasets: [
-    {
-      label: 'Ilość',
-      backgroundColor: '#F87979',
-      borderColor: '',
-      color: '#FFFFFF',
-      data: [],
-    },
-  ],
+const chartData = ref<ChartData>({
+  labels: [],
+  datasets: [],
 });
 
 const loadData = async () => {
@@ -262,21 +248,6 @@ const countPackedOrders = () => {
     }
   }
 
-  // const reducedData = responseData.value?.data.reduce(
-  //   (acc: any, order: DataArrayForAdmin) => {
-  //     const time = moment(order.updatedAt).format(format);
-
-  //     if (!acc[time]) {
-  //       acc[time] = 0;
-  //     }
-
-  //     acc[time]++;
-
-  //     return acc;
-  //   },
-  //   {},
-  // );
-
   for (const key in responseData.value?.data) {
     const currentDateOrTime = moment(
       //@ts-expect-error
@@ -287,17 +258,6 @@ const countPackedOrders = () => {
   }
 
   return sortedTimes;
-  // const sortedTimes = Object.keys(reducedData).sort(([a], [b]) =>
-  //   a < b ? -1 : 1,
-  // );
-
-  // const sortedDataMap = new Map<string, number>();
-
-  // sortedTimes.forEach((key) => {
-  //   sortedDataMap.set(key, reducedData[key]);
-  // });
-
-  // return sortedDataMap;
 };
 
 const countPackedOrdersByEmployee = () => {
@@ -306,278 +266,145 @@ const countPackedOrdersByEmployee = () => {
   const diffDays = end.diff(start, 'days');
   const diffMonth = end.diff(start, 'month');
 
-  const sortedTimes: { [key: string]: { [key: string]: number } } = {
+  // Inicjalizacja struktury danych dla pracowników
+  const employeeOrders: EmployeeOrders = {
     'Dawid Orzeł': {},
     'Renata Jonik': {},
     'Grażyna Błaż': {},
     'Paulina Orzeł': {},
+    'Jolanta Jonik': {},
+    'Kacper Orzeł': {},
   };
 
+  // Określenie formatu daty w zależności od zakresu
   let format: string;
+  let timeSlots: string[] = [];
+
+  // Generowanie przedziałów czasowych
   if (diffDays <= 1) {
     format = 'H';
-
-    for (const key in sortedTimes) {
-      for (let i = 5; i < 18; i++) {
-        sortedTimes[key][i + 1] = 0;
-      }
+    for (let i = 5; i < 18; i++) {
+      timeSlots.push((i + 1).toString());
     }
   } else if (diffMonth <= 1) {
     format = 'YYYY-MM-DD';
-
     let current = moment(start);
-
-    for (const key in sortedTimes) {
-      while (current <= moment(end)) {
-        sortedTimes[key][moment(current).format('YYYY-MM-DD')] = 0;
-        current.add(1, 'day');
-      }
-      current = moment(start);
+    while (current <= end) {
+      timeSlots.push(current.format('YYYY-MM-DD'));
+      current = current.add(1, 'day');
     }
   } else if (diffMonth <= 12) {
     format = 'YYYY-MM';
-
-    let current = moment(start);
-
-    for (const key in sortedTimes) {
-      while (current <= moment(end)) {
-        sortedTimes[key][moment(current).format('YYYY-MM')] = 0;
-        current.add(1, 'month');
-      }
-      current = moment(start);
+    let current = moment(start).startOf('month');
+    while (current <= end) {
+      timeSlots.push(current.format('YYYY-MM'));
+      current = current.add(1, 'month');
     }
   } else {
     format = 'YYYY';
+    let current = moment(start).startOf('year');
+    while (current <= end) {
+      timeSlots.push(current.format('YYYY'));
+      current = current.add(1, 'year');
+    }
+  }
 
-    let current = moment(start);
+  // Inicjalizacja wszystkich przedziałów czasowych dla każdego pracownika
+  Object.keys(employeeOrders).forEach((employee) => {
+    timeSlots.forEach((timeSlot) => {
+      employeeOrders[employee][timeSlot] = 0;
+    });
+  });
 
-    for (const key in sortedTimes) {
-      while (current <= moment(end)) {
-        sortedTimes[key][moment(current).format('YYYY')] = 0;
-        current.add(1, 'year');
+  // Zliczanie zamówień
+  if (responseData.value?.data) {
+    responseData.value.data.forEach((order: DataArrayForAdmin) => {
+      const timeSlot = moment(order.updatedAt).format(format);
+
+      if (order.user) {
+        const employee = `${order.user.firstName} ${order.user.lastName}`;
+
+        // Sprawdzenie czy pracownik istnieje w naszej strukturze
+        if (
+          employeeOrders[employee] &&
+          employeeOrders[employee][timeSlot] !== undefined
+        ) {
+          employeeOrders[employee][timeSlot]++;
+        }
       }
-      current = moment(start);
-    }
+    });
   }
 
-  for (const key in responseData.value?.data) {
-    const currentDateOrTime = moment(
-      //@ts-expect-error
-      responseData.value?.data[key].updatedAt,
-    ).format(format);
-
-    console.log(currentDateOrTime);
-
-    //@ts-expect-error
-    if (!responseData.value?.data[key].user) {
-      continue;
-    }
-
-    const employee =
-      // @ts-expect-error
-      responseData.value?.data[key].user.firstName +
-      ' ' +
-      // @ts-expect-error
-      responseData.value?.data[key].user.lastName;
-
-    console.log(employee);
-
-    sortedTimes[employee][currentDateOrTime]++;
-  }
-
-  // const reducedData = responseData.value?.data.reduce(
-  //   (acc: any, order: DataArrayForAdmin) => {
-  //     const time = moment(order.updatedAt).format(format);
-  //     const employee = order.user.firstName + ' ' + order.user.lastName;
-
-  //     if (!acc[employee]) {
-  //       acc[employee] = {};
-  //     }
-
-  //     if (!acc[employee][time]) {
-  //       acc[employee][time] = 0;
-  //     }
-
-  //     acc[employee][time]++;
-
-  //     return acc;
-  //   },
-  //   {},
-  // );
-
-  // return reducedData;
-
-  // const employees: { [key: string]: { [key: string]: number } } = {};
-
-  // for (const key in responseData.value?.data) {
-  //   const employee =
-  //     // @ts-expect-error
-  //     responseData.value?.data[key].user.firstName +
-  //     ' ' +
-  //     // @ts-expect-error
-  //     responseData.value?.data[key].user.lastName;
-
-  //   if (!employees[employee]) {
-  //     employees[employee] = { ...sortedTimes };
-  //   }
-
-  //   const currentDateOrTime = moment(
-  //     //@ts-expect-error
-  //     responseData.value?.data[key].updatedAt,
-  //   ).format(format);
-
-  //   employees[employee][currentDateOrTime]++;
-  // }
-
-  // return employees;
-
-  return sortedTimes;
-
-  // const sortedData: EmployeeOrders = {};
-
-  // for (const employee in reducedData) {
-  //   const sortedTimes = Object.entries(reducedData[employee]).sort(([a], [b]) =>
-  //     a < b ? -1 : 1,
-  //   );
-
-  //   sortedData[employee] = sortedTimes.reduce((acc: any, [time, count]) => {
-  //     acc[time] = count;
-  //     return acc;
-  //   }, {});
-  // }
-
-  // return sortedData;
+  return employeeOrders;
 };
 
 const updateChartData = (view: 'employee' | 'time') => {
+  if (!packedOrdersCount.value) return;
+  if (!packedOrdersCountSplittedByWorker.value) return;
+
   if (view === 'time') {
-    const color = getRandomColor('sialabala');
+    const color = colorFromString('all');
+
     chartData.value = {
-      // labels: Array.from(packedOrdersCount.value.keys()),
       labels: Object.keys(packedOrdersCount.value),
       datasets: [
         {
           label: 'Wszyscy',
           backgroundColor: color,
           borderColor: color,
-          color: getRandomColor('sialabala2'),
-          // data: Array.from(packedOrdersCount.value.values()),
+          color: '#fff',
           data: Object.values(packedOrdersCount.value),
         },
       ],
     };
-  } else if (view === 'employee') {
+  }
+
+  if (view === 'employee') {
     const data = transformDataToChartFormat(
       packedOrdersCountSplittedByWorker.value,
     );
+
     chartData.value = {
       labels: data.labels,
-      // @ts-expect-error
       datasets: data.datasets,
     };
   }
 };
 
 const transformDataToChartFormat = (data: EmployeeOrders): ChartData => {
-  // const labelsSet = new Set<string>();
-  let labels: any[] = [];
+  const labels: string[] = [];
   const datasets: ChartDataset[] = [];
 
   for (const employee in data) {
     for (const date in data[employee]) {
-      // labelsSet.add(date);
-      // labelsSet.push(date);
       if (!labels.includes(date)) labels.push(date);
     }
   }
 
-  // const labels = Array.from(labelsSet).sort((a: any, b: any) =>
-  //   parseInt(a) < parseInt(b) ? -1 : 1,
-  // );
+  labels.sort(); // 🔴 bardzo ważne
 
   for (const employee in data) {
     const employeeData = data[employee];
-    const datasetData = labels.map((date) => employeeData[date] || 0);
-
-    const color = getRandomColor(employee);
+    const color = colorFromString(employee);
 
     datasets.push({
       label: employee,
       backgroundColor: color,
-      color: getRandomColor(employee + employee),
       borderColor: color,
-      data: datasetData,
+      color: '#fff',
+      data: labels.map((date) => employeeData[date] ?? 0),
     });
   }
 
   return { labels, datasets };
 };
 
-const colorDifference = (color1: string, color2: string) => {
-  const hexToRgb = (hex: string) => {
-    const bigint = parseInt(hex.substring(1), 16);
-    const r = (bigint >> 16) & 255;
-    const g = (bigint >> 8) & 255;
-    const b = bigint & 255;
-    return [r, g, b];
-  };
-
-  const [r1, g1, b1] = hexToRgb(color1);
-  const [r2, g2, b2] = hexToRgb(color2);
-
-  const euclideanDistance = Math.sqrt(
-    (r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2,
-  );
-  const maxDistance = Math.sqrt(255 ** 2 * 3);
-
-  return euclideanDistance / maxDistance;
-};
-
-const getContrast = (color1: string, color2: string) => {
-  const luminance = (color: string) => {
-    const rgb = (hex: string) => parseInt(hex.substring(1), 16);
-    const r = rgb(color) / 255;
-    return r <= 0.03928 ? r / 12.92 : Math.pow((r + 0.055) / 1.055, 2.4);
-  };
-
-  const lum1 = luminance(color1);
-  const lum2 = luminance(color2);
-
-  const brighter = Math.max(lum1, lum2);
-  const darker = Math.min(lum1, lum2);
-
-  return (brighter + 0.05) / (darker + 0.05);
-};
-
-const getRandomColor = (id: string) => {
-  const letters = '0123456789ABCDEF';
-  let color = '#';
-  let isUnique = false;
-
-  const minDifference = 0.15;
-  const minContrast = 4.5;
-
-  while (!isUnique) {
-    color = '#';
-    for (let i = 0; i < 6; i++) {
-      color += letters[Math.floor(Math.random() * 16)];
-    }
-    isUnique = true;
-
-    for (const usedColor of usedColors) {
-      if (colorDifference(color, usedColor) < minDifference) {
-        isUnique = false;
-        break;
-      }
-    }
-
-    if (getContrast(color, backgroundColor) < minContrast) {
-      isUnique = false;
-    }
+const colorFromString = (str: string) => {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
-
-  usedColors.push(color);
-  return color;
+  return `hsl(${Math.abs(hash) % 360}, 70%, 50%)`;
 };
 
 const chartOptions = { responsive: true };
@@ -686,7 +513,12 @@ watch(page, async (oldValue, newValue) => {
             <template #checked>Wykres łączony</template>
             <template #unchecked>Osobne wykresy</template>
           </n-switch>
-          <Line id="packing-char" :options="chartOptions" :data="chartData" />
+          <Line
+            id="packing-char"
+            :key="chartSelected + '-' + splitChartPerWorker"
+            :options="chartOptions"
+            :data="chartData"
+          />
         </div>
         <template #description>Trwa ładowanie danych</template>
       </n-spin>

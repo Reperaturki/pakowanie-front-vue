@@ -269,12 +269,14 @@ const handleCarrierSelect = (key: string | number) => {
               <td>
                 <n-image
                   v-if="
-                    data.carrierCode === 'dhl' ||
-                    data.carrierCode === 'dpd' ||
-                    data.carrierCode === 'inpost' ||
                     data.carrierCode === 'gls' ||
-                    data.carrierCode === 'ups' ||
-                    data.carrierCode === 'orlen paczka'
+                    data.carrierCode === 'dpd' ||
+                    data.carrierCode === 'inpost-kurier' ||
+                    data.carrierCode === 'inpost-paczkomat' ||
+                    data.carrierCode === 'inpost-minikurier' ||
+                    data.carrierCode === 'orlen-paczka' ||
+                    data.carrierCode === 'allegro-one-box' ||
+                    data.carrierCode === 'olza-logistics'
                   "
                   lazy
                   width="100"
@@ -334,7 +336,9 @@ const handleCarrierSelect = (key: string | number) => {
                 </div>
               </div>
 
-              <div v-else class="no-products">Brak produktów w zamówieniu</div>
+              <div v-else class="no-products">
+                Problem podczas pobierania produktów zamówienia
+              </div>
             </n-card>
           </div>
           <div class="card-wrapper">
@@ -396,7 +400,7 @@ const handleCarrierSelect = (key: string | number) => {
                 </div>
               </div>
               <div v-else class="no-order-details">
-                Brak sczegółów zamówienia
+                Problem podczas pobierania szczegółów zamówienia
               </div>
             </n-card>
           </div>

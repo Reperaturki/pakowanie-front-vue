@@ -12,6 +12,7 @@ export default defineConfig({
         changeOrigin: true,
         secure: true, // backend ma HTTPS
         ws: true, // jeśli masz sockety
+        rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
   },

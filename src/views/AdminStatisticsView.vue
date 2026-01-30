@@ -349,7 +349,7 @@ const updateChartData = (view: 'employee' | 'time') => {
           label: 'Wszyscy',
           backgroundColor: color,
           borderColor: color,
-          color: getRandomColor('sialabala2'),
+          color: colorFromString('sialabala2'),
           data: Object.values(packedOrdersCount.value),
         },
       ],

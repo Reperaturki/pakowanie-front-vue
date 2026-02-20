@@ -263,76 +263,71 @@ const countPackedOrdersByEmployee = () => {
   const diffDays = end.diff(start, 'days');
   const diffMonth = end.diff(start, 'month');
 
-  const employees = workersOptions.value
-    .filter((w) => w.value !== 'everyone')
-    .map((w) => w.label);
+  if (!responseData.value?.data) return {};
 
-  const sortedTimes: Record<string, Record<string, number>> = {};
+  // 🔥 dynamiczni pracownicy tylko z aktualnych danych
+  const employeeOrders: EmployeeOrders = {};
 
-  for (const employee of employees) {
-    sortedTimes[employee] = {};
-  }
+  responseData.value.data.forEach((order) => {
+    if (!order.user) return;
+    const fullName = `${order.user.firstName} ${order.user.lastName}`;
+    if (!employeeOrders[fullName]) {
+      employeeOrders[fullName] = {};
+    }
+  });
 
-  // Określenie formatu daty w zależności od zakresu
+  // ---- określenie zakresu czasu ----
   let format: string;
-  let timeSlots: string[] = [];
+  const timeSlots: string[] = [];
 
-  // Generowanie przedziałów czasowych
   if (diffDays <= 1) {
     format = 'H';
-    for (let i = 5; i < 18; i++) {
-      timeSlots.push((i + 1).toString());
+    for (let i = 6; i <= 18; i++) {
+      timeSlots.push(i.toString());
     }
   } else if (diffMonth <= 1) {
     format = 'YYYY-MM-DD';
     let current = moment(start);
     while (current <= end) {
-      timeSlots.push(current.format('YYYY-MM-DD'));
-      current = current.add(1, 'day');
+      timeSlots.push(current.format(format));
+      current.add(1, 'day');
     }
   } else if (diffMonth <= 12) {
     format = 'YYYY-MM';
     let current = moment(start).startOf('month');
     while (current <= end) {
-      timeSlots.push(current.format('YYYY-MM'));
-      current = current.add(1, 'month');
+      timeSlots.push(current.format(format));
+      current.add(1, 'month');
     }
   } else {
     format = 'YYYY';
-
-    let current = moment(start);
-
-    for (const key in sortedTimes) {
-      while (current <= moment(end)) {
-        sortedTimes[key][moment(current).format('YYYY')] = 0;
-        current.add(1, 'year');
-      }
-      current = moment(start);
+    let current = moment(start).startOf('year');
+    while (current <= end) {
+      timeSlots.push(current.format(format));
+      current.add(1, 'year');
     }
   }
 
-  for (const key in responseData.value?.data) {
-    const currentDateOrTime = moment(
-      //@ts-expect-error
-      responseData.value?.data[key].updatedAt,
-    ).format(format);
+  // 🔥 inicjalizacja zer dla wszystkich pracowników
+  Object.keys(employeeOrders).forEach((employee) => {
+    timeSlots.forEach((slot) => {
+      employeeOrders[employee][slot] = 0;
+    });
+  });
 
-    //@ts-expect-error
-    if (!responseData.value?.data[key].user) {
-      continue;
+  // 🔥 właściwe zliczanie
+  responseData.value.data.forEach((order) => {
+    if (!order.user) return;
+
+    const fullName = `${order.user.firstName} ${order.user.lastName}`;
+    const slot = moment(order.updatedAt).format(format);
+
+    if (employeeOrders[fullName]?.[slot] !== undefined) {
+      employeeOrders[fullName][slot]++;
     }
+  });
 
-    const employee =
-      // @ts-expect-error
-      responseData.value?.data[key].user.firstName +
-      ' ' +
-      // @ts-expect-error
-      responseData.value?.data[key].user.lastName;
-
-    sortedTimes[employee][currentDateOrTime]++;
-  }
-
-  return sortedTimes;
+  return employeeOrders;
 };
 
 const updateChartData = (view: 'employee' | 'time') => {
@@ -369,7 +364,7 @@ const updateChartData = (view: 'employee' | 'time') => {
 };
 
 const transformDataToChartFormat = (data: EmployeeOrders): ChartData => {
-  let labels: any[] = [];
+  const labels: string[] = [];
   const datasets: ChartDataset[] = [];
 
   for (const employee in data) {
@@ -377,6 +372,8 @@ const transformDataToChartFormat = (data: EmployeeOrders): ChartData => {
       if (!labels.includes(date)) labels.push(date);
     }
   }
+
+  labels.sort((a, b) => Number(a) - Number(b));
 
   for (const employee in data) {
     const employeeData = data[employee];

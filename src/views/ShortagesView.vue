@@ -1,20 +1,15 @@
 <script setup lang="ts">
 import axios, { AxiosError } from 'axios';
 import { useMessage, NPagination, NTable, NButton } from 'naive-ui';
-import { ref, onMounted, watch } from 'vue';
-import { useWindowSize, usePreferredColorScheme } from '@vueuse/core';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { useWindowSize } from '@vueuse/core';
 import { useSessionStore } from '../stores/session';
 import moment from 'moment';
 import { eventBus } from '../eventBus';
 
 const sessionStore = useSessionStore();
 
-const preferedColorScheme = usePreferredColorScheme();
-
 const { width } = useWindowSize();
-
-const backgroundColor =
-  preferedColorScheme.value === 'light' ? '#FFFFFF' : '#242424';
 
 const message = useMessage();
 
@@ -114,14 +109,15 @@ const refreshShortages = async () => {
   await loadOngoingShortages();
 };
 
+onBeforeUnmount(() => eventBus.off('refreshShortages', refreshShortages));
+
 onMounted(async () => {
+  eventBus.on('refreshShortages', refreshShortages);
   await loadOngoingShortages();
 
   if (sessionStore.isAdmin) {
     await loadAllShortages();
   }
-
-  eventBus.on('refreshShortages', refreshShortages);
 });
 
 watch(allShortagesPage, async (oldValue, newValue) => {

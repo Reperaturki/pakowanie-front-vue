@@ -9,14 +9,13 @@ import {
   NButton,
   NCard,
 } from 'naive-ui';
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, onMounted, onBeforeUnmount } from 'vue';
 import moment from 'moment';
-import { useSessionStorage, useWindowSize } from '@vueuse/core';
+import { useWindowSize } from '@vueuse/core';
 import socket from '../socket';
 import { useSessionStore } from '../stores/session';
 
 const { width } = useWindowSize();
-let intervalId: ReturnType<typeof setInterval> | undefined;
 
 interface ResponseDataModel {
   data: RemainingPackageModel[];
@@ -48,7 +47,8 @@ interface RemainingPackageModel {
 
 onMounted(async () => {
   loadData();
-  initializeSocketListening();
+  socket.on('orderPacked', loadData);
+  socket.on('newOrder', loadData);
 });
 
 const message = useMessage();
@@ -115,8 +115,6 @@ const loadDataAboutPackedPackages = async () => {
       endDate,
     };
 
-    const selectedWorker = 'everyone';
-
     const response = await axios.get('packing/for-admin', {
       params,
     });
@@ -127,16 +125,10 @@ const loadDataAboutPackedPackages = async () => {
   }
 };
 
-const initializeSocketListening = () => {
-  socket.on('orderPacked', async () => {
-    console.log('order packed emit received');
-    loadData();
-  });
-
-  socket.on('newOrder', () => {
-    loadData();
-  });
-};
+onBeforeUnmount(() => {
+  socket.off('orderPacked', loadData);
+  socket.off('newOrder', loadData);
+});
 
 const setAsPacked = async (baselinkerID: string) => {
   const loadingMessage = message.create(

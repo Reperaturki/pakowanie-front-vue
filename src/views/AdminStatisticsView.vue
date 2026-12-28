@@ -7,7 +7,6 @@ import {
   NTable,
   NSelect,
   NSwitch,
-  NPagination,
 } from 'naive-ui';
 import { ref, onMounted, watch, onBeforeUnmount, computed } from 'vue';
 import moment from 'moment';
@@ -23,15 +22,10 @@ import {
   CategoryScale,
   LinearScale,
 } from 'chart.js';
-import { useWindowSize, usePreferredColorScheme } from '@vueuse/core';
+import { useWindowSize } from '@vueuse/core';
 
 const { width } = useWindowSize();
 let intervalId: ReturnType<typeof setInterval> | undefined;
-
-const preferedColorScheme = usePreferredColorScheme();
-
-const backgroundColor =
-  preferedColorScheme.value === 'light' ? '#FFFFFF' : '#242424';
 
 ChartJS.register(
   CategoryScale,
@@ -150,8 +144,6 @@ watch(dateRange, (newRange, oldRange) => {
 const packedOrdersCount = ref();
 
 const packedOrdersCountSplittedByWorker = ref();
-
-let usedColors: string[] = [];
 
 const chartData = ref<ChartData>({
   labels: [],
@@ -419,7 +411,6 @@ watch(splitChartPerWorker, (oldValue, newValue) => {
   }
 
   if (newValue === false) {
-    usedColors = [];
     updateChartData('employee');
   }
   if (newValue === true) {

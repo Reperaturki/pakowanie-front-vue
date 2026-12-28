@@ -30,7 +30,6 @@ const sessionStore = useSessionStore();
 
 const message = useMessage();
 
-const formRef = ref<FormInst | null>(null);
 
 const newPasswordFormRef = ref<FormInst | null>(null);
 const rPasswordFormItemRef = ref<FormItemInst | null>(null);
@@ -199,7 +198,6 @@ const handleSubmit = async () => {
     <h1>Witaj, {{ sessionStore.session.user.firstName }}!</h1>
     <n-form
       :size="width < 720 ? 'medium' : 'large'"
-      ref="formRef"
       :model="model"
     >
       <n-form-item label="Login">

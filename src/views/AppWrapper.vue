@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { RouterView, useRouter, useRoute } from 'vue-router';
+import { RouterView, useRouter } from 'vue-router';
 import { useLoadingBar, NBackTop, useNotification, NButton } from 'naive-ui';
 import { useUtilsStore } from '../stores/utils';
 import Navbar from '../components/navbar.vue';
-import { h, onMounted } from 'vue';
+import { h, onMounted, onBeforeUnmount } from 'vue';
 import { useSessionStore } from '../stores/session';
 import socket from '../socket';
 import { eventBus } from '../eventBus';
-// import { io, Socket } from 'socket.io-client';
 
 const loadingBar = useLoadingBar();
 
@@ -18,10 +17,6 @@ const notification = useNotification();
 const sessionStore = useSessionStore();
 
 const router = useRouter();
-
-const route = useRoute();
-
-// export let socket: Socket | null = null;
 
 utilsStore.$subscribe((_mutation, state) => {
   switch (state.navigationStatus) {
@@ -40,16 +35,18 @@ utilsStore.$subscribe((_mutation, state) => {
   }
 });
 
+let timer: ReturnType<typeof setTimeout>;
+let unsubscribe: (() => void) | undefined;
+
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  unsubscribe?.();
+});
+
 onMounted(() => {
-  setTimeout(() => {
+  timer = setTimeout(() => {
     if (sessionStore.isWarehouse) {
-      // socket = io(import.meta.env.VITE_API_URL);
-
-      socket.on('connect', () => {
-        console.log('connected to server');
-      });
-
-      socket.on('newOrder', (newOrder) => {
+      const notifyOrder = () => {
         playNofiticationSound();
         const n = notification.create({
           title: 'Nowe zamówienie!',
@@ -71,11 +68,12 @@ onMounted(() => {
               },
             ),
         });
-      });
+      };
+      socket.on('newOrder', notifyOrder);
+      unsubscribe = () => socket.off('newOrder', notifyOrder);
     } else {
-      socket.on('shortageReported', (newShortage) => {
-        console.log('newShortage', newShortage);
-        const department = newShortage;
+      const notifyShortage = (newShortage?: string) => {
+        const department = newShortage ?? '';
         const shopDepartments = ['BOLL', 'APP', 'WURTH', 'ROSCH'];
         const sDepartments = ['P', 'B', 'S', 'R', 'O'];
         if (shopDepartments.includes(department) && sessionStore.isShop) {
@@ -106,7 +104,7 @@ onMounted(() => {
 
         if (
           sessionStore.session.user.login === 'spiegza' &&
-          sDepartments.includes(department[0].toUpperCase())
+          sDepartments.includes(department.charAt(0).toUpperCase())
         ) {
           playNofiticationSound();
           const n = notification.create({
@@ -182,7 +180,9 @@ onMounted(() => {
 
           return;
         }
-      });
+      };
+      socket.on('shortageReported', notifyShortage);
+      unsubscribe = () => socket.off('shortageReported', notifyShortage);
     }
   }, 2000);
 });

@@ -40,7 +40,7 @@ const dateRange = ref<[number, number]>([
 
 onMounted(async () => {
   loadData();
-  setInterval(() => {
+  intervalId = setInterval(() => {
     loadData();
   }, 300000);
 });

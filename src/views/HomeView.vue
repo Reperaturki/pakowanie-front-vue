@@ -59,42 +59,28 @@ let chartData = ref({
   ],
 });
 
-const responseData = ref(null);
+const responseData = ref<{ data: { updatedAt: string }[] } | null>(null);
 
 const startDate = moment().subtract(12, 'months').format('YYYY-MM-DD');
 const endDate = moment().format('YYYY-MM-DD');
 
 const countPackedOrders = () => {
-  // @ts-expect-error
-  const reducedData = responseData.value?.data.reduce(
-    (acc: any, order: any) => {
-      const time = moment(order.updatedAt).format('MM-YYYY');
-
-      if (!acc[time]) {
-        acc[time] = 0;
-      }
-
-      acc[time]++;
-
-      return acc;
-    },
-    {},
-  );
-
-  const sortedTimes = Object.keys(reducedData).sort(([a], [b]) =>
-    a < b ? -1 : 1,
-  );
+  const counts: Record<string, number> = {};
+  for (const order of responseData.value?.data ?? []) {
+    const month = moment(order.updatedAt).format('YYYY-MM');
+    counts[month] = (counts[month] ?? 0) + 1;
+  }
 
   const sortedDataMap = new Map<string, number>();
-
-  sortedTimes.forEach((key) => {
-    sortedDataMap.set(key, reducedData[key]);
-  });
+  for (const month of Object.keys(counts).sort()) {
+    const label = moment(month, 'YYYY-MM').format('MM-YYYY');
+    sortedDataMap.set(label, counts[month]);
+  }
 
   return sortedDataMap;
 };
 
-const fillChart = (data: any) => {
+const fillChart = () => {
   const dataForChart = countPackedOrders();
 
   chartData.value = {
@@ -125,7 +111,7 @@ const loadChartDataForAdmin = async () => {
 
     if (response.status === 200) {
       responseData.value = response.data;
-      fillChart(response.data);
+      fillChart();
       loadingMessage.type = 'success';
       loadingMessage.content = 'Załadowane dane!';
     }
@@ -155,7 +141,7 @@ const loadChartDataForUser = async () => {
 
     if (response.status === 200) {
       responseData.value = response.data;
-      fillChart(response.data);
+      fillChart();
       loadingMessage.type = 'success';
       loadingMessage.content = 'Załadowane dane!';
     }

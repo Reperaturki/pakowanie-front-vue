@@ -134,6 +134,18 @@ test('I-UI: profile refuses empty confirmation and clears the previous password 
   expect(vm.sudoModeActive).toBe(true)
   expect(vm.password).toBeNull()
 })
+test('I-UI: session loss during sudo confirmation clears the password and hides the profile', async () => {
+  const vm = mount(Profile)
+  vm.password = 'test-value'
+  post.mockResolvedValue(success({}))
+  get.mockRejectedValue(failure(403))
+  await vm.activateSudoMode()
+  await flush()
+  expect(vm.password).toBeNull()
+  expect(vm.sudoModeActive).toBe(false)
+  expect(ui.success).not.toHaveBeenCalled()
+  expect(root.textContent).toContain('Sesja wygasła')
+})
 test('I-UI: expired confirmation and invalid password show no success', async () => {
   const vm = mount(Profile)
   vm.checkSudoMode()
@@ -285,11 +297,17 @@ test('I-UI: shell reacts to navigation and subscribes to new warehouse orders', 
 test('I-UI: ordinary home chart uses the worker API and chronological monthly labels', async () => {
   vi.useFakeTimers()
   store.session.user.permissionLevel = ['user']
-  get.mockResolvedValue(success({ data: [{ updatedAt: '2025-12-03' }, { updatedAt: '2026-01-03' }] }))
+  get.mockResolvedValue(success({ data: [
+    { updatedAt: '2026-01-03' },
+    { updatedAt: '2025-12-03' },
+    { updatedAt: '2025-11-03' },
+    { updatedAt: '2025-12-17' },
+  ] }))
   const vm = mount(Home)
   await vi.advanceTimersByTimeAsync(1000)
   expect(get.mock.calls[0][0]).toBe('/packing/for-worker')
-  expect(vm.chartData.labels).toEqual(['12-2025', '01-2026'])
+  expect(vm.chartData.labels).toEqual(['11-2025', '12-2025', '01-2026'])
+  expect(vm.chartData.datasets[0].data).toEqual([1, 2, 1])
 })
 test('I-UI: shift totals remain finite for an order after 18:00', async () => {
   get.mockResolvedValue(success({ data: [{ ...rows[0], updatedAt: '2026-01-02T20:00:00Z' }] }))

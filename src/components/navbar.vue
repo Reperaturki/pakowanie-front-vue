@@ -123,9 +123,6 @@ const logOut = async () => {
           >Do spakowania</router-link
         >
       </li>
-      <li v-if="sessionStore.isAuthenticated">
-        <router-link to="/shortages" class="router-link">Braki</router-link>
-      </li>
       <li v-if="sessionStore.isAdmin">
         <router-link to="/logs" class="router-link">Logi</router-link>
       </li>
@@ -183,13 +180,6 @@ const logOut = async () => {
               @click="toggleDrawer"
               v-if="sessionStore.isWarehouse"
               >Do spakowania</router-link
-            >
-            <router-link
-              to="/shortages"
-              class="router-link"
-              @click="toggleDrawer"
-              v-if="sessionStore.isAuthenticated"
-              >Braki</router-link
             >
             <router-link
               to="/logs"

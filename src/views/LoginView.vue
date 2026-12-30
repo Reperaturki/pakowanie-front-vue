@@ -65,8 +65,10 @@ const login = async () => {
               console.log(response.data.user);
               if (sessionStore.isWarehouse) {
                 router.push('/to-pack');
-              } else if (!sessionStore.isProduction) {
-                router.push('/shortages');
+              } else if (sessionStore.isProduction) {
+                router.push('/');
+              } else if (sessionStore.isAdmin) {
+                router.push('/admin-statistics');
               } else {
                 router.push('/statistics');
               }

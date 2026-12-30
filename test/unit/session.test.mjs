@@ -1,14 +1,14 @@
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import axios from 'axios';
-import { useSessionStore } from '../src/stores/session.ts';
+import { useSessionStore } from '../../src/stores/session.ts';
 
-test('GET /users/me restores warehouse and shop permissions', async (t) => {
+test('GET /users/me restores warehouse and shop permissions', async () => {
   setActivePinia(createPinia());
   const store = useSessionStore();
   assert.equal(store.isAuthenticated, false);
-  t.mock.method(axios, 'get', async (url) => {
+  vi.spyOn(axios, 'get').mockImplementation(async (url) => {
     assert.equal(url, '/users/me');
     return { data: { currentSession: { user: { permissionLevel: ['shop'] } } } };
   });
@@ -19,9 +19,9 @@ test('GET /users/me restores warehouse and shop permissions', async (t) => {
   assert.equal(store.isAdmin, false);
 });
 
-test('a failed session request keeps a visitor signed out', async (t) => {
+test('a failed session request keeps a visitor signed out', async () => {
   setActivePinia(createPinia());
-  t.mock.method(axios, 'get', async () => { throw new Error('offline'); });
+  vi.spyOn(axios, 'get').mockImplementation(async () => { throw new Error('offline'); });
   const store = useSessionStore();
   await store.fetchSession();
   assert.equal(store.sessionLoaded, false);

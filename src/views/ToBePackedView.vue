@@ -9,7 +9,7 @@ import {
   NButton,
   NCard,
 } from 'naive-ui';
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import moment from 'moment';
 import { useWindowSize } from '@vueuse/core';
 import socket from '../socket';
@@ -18,8 +18,8 @@ import { useSessionStore } from '../stores/session';
 const { width } = useWindowSize();
 
 interface ResponseDataModel {
-  data: RemainingPackageModel[];
-  orderDetails: OrderDetails | null;
+  data: (RemainingPackageModel | null)[];
+  orderDetails?: OrderDetails | null;
   count: number;
 }
 
@@ -45,25 +45,51 @@ interface RemainingPackageModel {
   carrierCode: string | null | undefined;
 }
 
-onMounted(async () => {
+onMounted(() => {
   loadData();
   socket.on('orderPacked', loadData);
   socket.on('newOrder', loadData);
 });
 
 const message = useMessage();
-
-const loadingData = ref<boolean>(true);
-
-const responseData = ref<null | ResponseDataModel>(null);
-
-const tableData = ref<null | RemainingPackageModel[]>(null);
-
-const availableCarriers = ref<null | string[]>(null);
-
-const dropdownOptions = ref<any>([]);
-
 const sessionStore = useSessionStore();
+
+let latestRequestId = 0;
+const loadingData = ref(true);
+const responseData = ref<null | ResponseDataModel>(null);
+const selectedCarrier = ref<string | number | null>(null);
+const showTable = computed(
+  () => !!responseData.value && (!sessionStore.isWarehouse || sessionStore.isAdmin),
+);
+
+const orders = computed(() => {
+  if (!responseData.value?.count) return [];
+  return responseData.value.data.filter(
+    (order): order is RemainingPackageModel => order !== null,
+  );
+});
+
+const tableData = computed(() =>
+  selectedCarrier.value === null
+    ? orders.value
+    : orders.value.filter((order) => order.carrierCode === selectedCarrier.value),
+);
+
+const availableCarriers = computed(() => {
+  const carriers = new Set<string>();
+  for (const order of orders.value) {
+    if (order.carrierCode) carriers.add(order.carrierCode);
+  }
+  return [...carriers];
+});
+
+const dropdownOptions = computed(() =>
+  availableCarriers.value.map((key) => ({ label: key.toUpperCase(), key })),
+);
+
+const handleCarrierSelect = (key: string | number) => {
+  selectedCarrier.value = key;
+};
 
 const packedToday = ref<number>(0);
 
@@ -73,59 +99,51 @@ const dateRange = ref<[number, number]>([
 ]);
 
 const loadData = async () => {
+  const requestId = ++latestRequestId;
+  loadingData.value = responseData.value === null;
   const loadingMessage = message.create('Ładowanie danych', {
     type: 'loading',
   });
   try {
-    const response = await axios.get('/packing/remaining');
-    console.log(response);
+    const response = await axios.get<ResponseDataModel>('/packing/remaining');
+    if (requestId !== latestRequestId) return;
 
-    if (response.status === 200) {
-      responseData.value = response.data;
-      if (responseData.value?.count && responseData.value?.count > 0) {
-        tableData.value = response.data.data;
-        filterCarriers();
-      }
-      loadingData.value = false;
-      loadingMessage.type = 'success';
-      loadingMessage.content = 'Załadowano dane!';
-    }
+    responseData.value = response.data;
+    selectedCarrier.value = null;
+    loadingData.value = false;
 
-    packedToday.value = await loadDataAboutPackedPackages();
+    const count = await loadDataAboutPackedPackages();
+    if (requestId !== latestRequestId) return;
+
+    packedToday.value = count;
+    loadingMessage.type = 'success';
+    loadingMessage.content = 'Załadowano dane!';
   } catch (e) {
-    if (e instanceof AxiosError) {
-      loadingMessage.type = 'error';
-      loadingMessage.content = `Wystąpił błąd: ${e.response?.status}, ${e.response?.data}`;
-    } else {
-      loadingMessage.type = 'error';
-      console.log(e);
-      loadingMessage.content =
-        'Nie udało się załadować danych, spróbuj ponownie później!';
-    }
+    if (requestId !== latestRequestId) return;
+
+    loadingData.value = false;
+    loadingMessage.type = 'error';
+    loadingMessage.content =
+      e instanceof AxiosError
+        ? `Wystąpił błąd: ${e.response?.status}, ${e.response?.data}`
+        : 'Nie udało się załadować danych, spróbuj ponownie później!';
+  } finally {
+    if (requestId !== latestRequestId) loadingMessage.destroy?.();
   }
 };
 
 const loadDataAboutPackedPackages = async () => {
-  try {
-    const startDate = moment(dateRange.value[0]).format('YYYY-MM-DD');
-    const endDate = moment(dateRange.value[1]).format('YYYY-MM-DD');
-
-    const params: any = {
-      startDate,
-      endDate,
-    };
-
-    const response = await axios.get('packing/for-admin', {
-      params,
-    });
-
-    return response.data.packedOrdersForSelectedTimePeriodAndWorker;
-  } catch (e) {
-    throw e;
-  }
+  const response = await axios.get('packing/for-admin', {
+    params: {
+      startDate: moment(dateRange.value[0]).format('YYYY-MM-DD'),
+      endDate: moment(dateRange.value[1]).format('YYYY-MM-DD'),
+    },
+  });
+  return response.data.packedOrdersForSelectedTimePeriodAndWorker;
 };
 
 onBeforeUnmount(() => {
+  latestRequestId++;
   socket.off('orderPacked', loadData);
   socket.off('newOrder', loadData);
 });
@@ -158,50 +176,6 @@ const setAsPacked = async (baselinkerID: string) => {
     }
   }
 };
-
-const filterCarriers = () => {
-  availableCarriers.value = [];
-
-  for (let i = 0; i < responseData.value!.data.length; i++) {
-    if (!responseData.value!.data[i].carrierCode) continue;
-    if (
-      availableCarriers.value.includes(responseData.value!.data[i].carrierCode!)
-    )
-      continue;
-    availableCarriers.value.push(responseData.value!.data[i].carrierCode!);
-  }
-
-  fillCarriersDropdown();
-};
-
-const fillCarriersDropdown = () => {
-  dropdownOptions.value = [];
-
-  for (let i = 0; i < availableCarriers.value!.length; i++) {
-    const option = {
-      label: availableCarriers.value![i].toUpperCase(),
-      key: availableCarriers.value![i],
-    };
-
-    dropdownOptions.value.push(option);
-  }
-};
-
-const handleCarrierSelect = (key: string | number) => {
-  let newArrayWithOnlySelectedCarrier: RemainingPackageModel[] = [];
-
-  for (let i = 0; i < responseData.value!.data.length; i++) {
-    if (responseData.value!.data[i].carrierCode !== key) continue;
-
-    newArrayWithOnlySelectedCarrier.push({
-      baselinkerID: responseData.value!.data[i].baselinkerID,
-      carrierCode: responseData.value!.data[i].carrierCode,
-      createdAt: responseData.value!.data[i].createdAt,
-    });
-  }
-
-  tableData.value! = newArrayWithOnlySelectedCarrier;
-};
 </script>
 
 <template>
@@ -209,13 +183,12 @@ const handleCarrierSelect = (key: string | number) => {
     <h1 :class="{ bigger: sessionStore.isWarehouse && !sessionStore.isAdmin }">
       Zamówienia do spakowania: {{ responseData?.count }}
     </h1>
-    <!-- <h3>Zamówienia spakowane dzisiajjjjjj: {{ packedToday }}</h3> -->
     <div class="content-wrapper">
       <n-spin size="large" :show="loadingData">
-        <div
-          class="select-carrier"
-          v-if="!sessionStore.isWarehouse || sessionStore.isAdmin"
-        >
+        <div v-if="!loadingData && !responseData" class="select-carrier">
+          <n-button @click="loadData">Spróbuj ponownie</n-button>
+        </div>
+        <div v-if="showTable" class="select-carrier">
           <n-dropdown
             trigger="hover"
             :options="dropdownOptions"
@@ -228,9 +201,7 @@ const handleCarrierSelect = (key: string | number) => {
         <n-table
           striped
           :single-line="false"
-          v-if="
-            (tableData && !sessionStore.isWarehouse) || sessionStore.isAdmin
-          "
+          v-if="showTable"
           :size="width < 720 ? 'small' : 'large'"
         >
           <thead>
@@ -289,9 +260,6 @@ const handleCarrierSelect = (key: string | number) => {
 
         <div
           v-if="
-            responseData?.count &&
-            responseData?.count > 0 &&
-            tableData &&
             tableData.length > 0 &&
             sessionStore.isWarehouse &&
             !sessionStore.isAdmin

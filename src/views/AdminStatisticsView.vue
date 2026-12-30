@@ -48,7 +48,7 @@ interface DataArrayForAdmin {
   baselinkerID: string;
   createdAt: string;
   updatedAt: string;
-  user: User;
+  user: User | null;
 }
 
 interface TimeOrders {
@@ -141,9 +141,8 @@ watch(dateRange, (newRange, oldRange) => {
   }
 });
 
-const packedOrdersCount = ref();
-
-const packedOrdersCountSplittedByWorker = ref();
+const packedOrdersCount = ref<TimeOrders>({});
+const packedOrdersCountSplittedByWorker = ref<EmployeeOrders>({});
 
 const chartData = ref<ChartData>({
   labels: [],
@@ -174,8 +173,7 @@ const loadData = async () => {
     if (response.status === 200) {
       responseData.value = response.data;
       loadingData.value = false;
-      packedOrdersCount.value = countPackedOrders();
-      packedOrdersCountSplittedByWorker.value = countPackedOrdersByEmployee();
+      countPackedOrders();
       updateChartData(!splitChartPerWorker.value ? 'time' : 'employee');
       loadingMessage.type = 'success';
       loadingMessage.content = 'Załadowano dane!';
@@ -198,189 +196,82 @@ const countPackedOrders = () => {
   const end = moment(dateRange.value[1]);
   const diffDays = end.diff(start, 'days');
   const diffMonth = end.diff(start, 'month');
-
-  const sortedTimes: { [key: string]: number } = {};
+  const totals: TimeOrders = {};
+  const byEmployee: EmployeeOrders = {};
+  let firstHour = 6;
+  let lastHour = 18;
 
   let format: string;
   if (diffDays <= 1) {
     format = 'H';
-
-    for (let i = 5; i < 18; i++) {
-      sortedTimes[i + 1] = 0;
-    }
-  } else if (diffMonth <= 1) {
-    format = 'YYYY-MM-DD';
-
-    let current = moment(start);
-
-    while (current <= moment(end)) {
-      sortedTimes[moment(current).format('YYYY-MM-DD')] = 0;
-      current.add(1, 'day');
-    }
-  } else if (diffMonth <= 12) {
-    format = 'YYYY-MM';
-
-    let current = moment(start);
-
-    while (current <= moment(end)) {
-      sortedTimes[moment(current).format('YYYY-MM')] = 0;
-      current.add(1, 'month');
-    }
   } else {
-    format = 'YYYY';
+    const unit = diffMonth <= 1 ? 'day' : diffMonth <= 12 ? 'month' : 'year';
+    format = { day: 'YYYY-MM-DD', month: 'YYYY-MM', year: 'YYYY' }[unit];
 
-    let current = moment(start);
-
-    while (current <= moment(end)) {
-      sortedTimes[moment(current).format('YYYY')] = 0;
-      current.add(1, 'year');
+    const current = start.clone().startOf(unit);
+    while (current <= end) {
+      totals[current.format(format)] = 0;
+      current.add(1, unit);
     }
   }
 
-  for (const key in responseData.value?.data) {
-    const currentDateOrTime = moment(
-      //@ts-expect-error
-      responseData.value?.data[key].updatedAt,
-    ).format(format);
+  for (const order of responseData.value?.data ?? []) {
+    const packedAt = moment(order.updatedAt);
+    if (!packedAt.isValid()) continue;
 
-    sortedTimes[currentDateOrTime]++;
-  }
-
-  return sortedTimes;
-};
-
-const countPackedOrdersByEmployee = () => {
-  const start = moment(dateRange.value[0]);
-  const end = moment(dateRange.value[1]);
-  const diffDays = end.diff(start, 'days');
-  const diffMonth = end.diff(start, 'month');
-
-  if (!responseData.value?.data) return {};
-
-  // 🔥 dynamiczni pracownicy tylko z aktualnych danych
-  const employeeOrders: EmployeeOrders = {};
-
-  responseData.value.data.forEach((order) => {
-    if (!order.user) return;
-    const fullName = `${order.user.firstName} ${order.user.lastName}`;
-    if (!employeeOrders[fullName]) {
-      employeeOrders[fullName] = {};
+    const slot = packedAt.format(format);
+    if (format === 'H') {
+      firstHour = Math.min(firstHour, packedAt.hour());
+      lastHour = Math.max(lastHour, packedAt.hour());
     }
-  });
 
-  // ---- określenie zakresu czasu ----
-  let format: string;
-  const timeSlots: string[] = [];
-
-  if (diffDays <= 1) {
-    format = 'H';
-    for (let i = 6; i <= 18; i++) {
-      timeSlots.push(i.toString());
-    }
-  } else if (diffMonth <= 1) {
-    format = 'YYYY-MM-DD';
-    let current = moment(start);
-    while (current <= end) {
-      timeSlots.push(current.format(format));
-      current.add(1, 'day');
-    }
-  } else if (diffMonth <= 12) {
-    format = 'YYYY-MM';
-    let current = moment(start).startOf('month');
-    while (current <= end) {
-      timeSlots.push(current.format(format));
-      current.add(1, 'month');
-    }
-  } else {
-    format = 'YYYY';
-    let current = moment(start).startOf('year');
-    while (current <= end) {
-      timeSlots.push(current.format(format));
-      current.add(1, 'year');
-    }
-  }
-
-  // 🔥 inicjalizacja zer dla wszystkich pracowników
-  Object.keys(employeeOrders).forEach((employee) => {
-    timeSlots.forEach((slot) => {
-      employeeOrders[employee][slot] = 0;
-    });
-  });
-
-  // 🔥 właściwe zliczanie
-  responseData.value.data.forEach((order) => {
-    if (!order.user) return;
+    totals[slot] = (totals[slot] ?? 0) + 1;
+    if (!order.user) continue;
 
     const fullName = `${order.user.firstName} ${order.user.lastName}`;
-    const slot = moment(order.updatedAt).format(format);
+    const employee = (byEmployee[fullName] ??= {});
+    employee[slot] = (employee[slot] ?? 0) + 1;
+  }
 
-    if (employeeOrders[fullName]?.[slot] !== undefined) {
-      employeeOrders[fullName][slot]++;
+  if (format === 'H') {
+    for (let hour = firstHour; hour <= lastHour; hour++) {
+      totals[hour] ??= 0;
     }
-  });
+  }
 
-  return employeeOrders;
+  packedOrdersCount.value = totals;
+  packedOrdersCountSplittedByWorker.value = byEmployee;
 };
 
 const updateChartData = (view: 'employee' | 'time') => {
-  if (!packedOrdersCount.value) return;
-  if (!packedOrdersCountSplittedByWorker.value) return;
+  const labels = Object.keys(packedOrdersCount.value);
+  const datasets: ChartDataset[] = [];
 
   if (view === 'time') {
     const color = colorFromString('all');
-
-    chartData.value = {
-      labels: Object.keys(packedOrdersCount.value),
-      datasets: [
-        {
-          label: 'Wszyscy',
-          backgroundColor: color,
-          borderColor: color,
-          color: colorFromString('sialabala2'),
-          data: Object.values(packedOrdersCount.value),
-        },
-      ],
-    };
-  }
-
-  if (view === 'employee') {
-    const data = transformDataToChartFormat(
+    datasets.push({
+      label: 'Wszyscy',
+      backgroundColor: color,
+      borderColor: color,
+      color: colorFromString('sialabala2'),
+      data: Object.values(packedOrdersCount.value),
+    });
+  } else {
+    for (const [employee, counts] of Object.entries(
       packedOrdersCountSplittedByWorker.value,
-    );
-
-    chartData.value = {
-      labels: data.labels,
-      datasets: data.datasets,
-    };
-  }
-};
-
-const transformDataToChartFormat = (data: EmployeeOrders): ChartData => {
-  const labels: string[] = [];
-  const datasets: ChartDataset[] = [];
-
-  for (const employee in data) {
-    for (const date in data[employee]) {
-      if (!labels.includes(date)) labels.push(date);
+    )) {
+      const color = colorFromString(employee);
+      datasets.push({
+        label: employee,
+        backgroundColor: color,
+        borderColor: color,
+        color: '#fff',
+        data: labels.map((slot) => counts[slot] ?? 0),
+      });
     }
   }
 
-  labels.sort((a, b) => Number(a) - Number(b));
-
-  for (const employee in data) {
-    const employeeData = data[employee];
-    const color = colorFromString(employee);
-
-    datasets.push({
-      label: employee,
-      backgroundColor: color,
-      borderColor: color,
-      color: '#fff',
-      data: labels.map((date) => employeeData[date] ?? 0),
-    });
-  }
-
-  return { labels, datasets };
+  chartData.value = { labels, datasets };
 };
 
 const colorFromString = (str: string) => {

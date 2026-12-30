@@ -30,18 +30,14 @@ const sessionStore = useSessionStore();
 
 const message = useMessage();
 
-
 const newPasswordFormRef = ref<FormInst | null>(null);
 const rPasswordFormItemRef = ref<FormItemInst | null>(null);
 
 const sudoModeActive = ref<boolean>(false);
 
 const checkSudoMode = () => {
-  if (moment(sessionStore.session.sudoModeExpires) > moment()) {
-    sudoModeActive.value = true;
-  } else {
-    sudoModeActive.value = false;
-  }
+  const expires = sessionStore.session?.sudoModeExpires;
+  sudoModeActive.value = !!expires && moment(expires).isAfter(moment());
 };
 
 const modalActive = ref<boolean>(false);
@@ -131,12 +127,18 @@ const activateSudoMode = async () => {
       password: password.value,
     });
 
-    password.value === null;
-
     if (response.status === 200) {
-      message.success('Możesz teraz zmienić hasło!');
+      password.value = null;
       await sessionStore.fetchSession();
+      if (!sessionStore.sessionLoaded) {
+        sudoModeActive.value = false;
+        message.error('Nie udało się odświeżyć sesji.');
+        return;
+      }
       checkSudoMode();
+      if (sudoModeActive.value) {
+        message.success('Możesz teraz zmienić hasło!');
+      }
     }
   } catch (e) {
     if (e instanceof AxiosError) {
@@ -194,7 +196,7 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <div class="profile-page-wrapper">
+  <div v-if="sessionStore.isAuthenticated" class="profile-page-wrapper">
     <h1>Witaj, {{ sessionStore.session.user.firstName }}!</h1>
     <n-form
       :size="width < 720 ? 'medium' : 'large'"
@@ -305,6 +307,7 @@ const handleSubmit = async () => {
       </template>
     </n-modal>
   </div>
+  <p v-else>Sesja wygasła. <router-link to="/login">Zaloguj się ponownie</router-link></p>
 </template>
 
 <style lang="scss" scoped></style>

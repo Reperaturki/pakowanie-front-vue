@@ -39,11 +39,6 @@ const routes = [
     component: () => import('../views/ToBePackedView.vue'),
   },
   {
-    path: '/shortages',
-    name: 'Shortages',
-    component: () => import('../views/ShortagesView.vue'),
-  },
-  {
     path: '/logs',
     name: 'Logs',
     component: () => import('../views/LogsView.vue'),
@@ -88,15 +83,11 @@ router.beforeEach(async (_to, _from) => {
     return { name: 'Login' };
   }
 
-  if (!sessionStore.isAuthenticated && _to.name === 'Shortages') {
-    return { name: 'Login' };
-  }
-
   if (
     sessionStore.isProduction &&
     (_to.name === 'Statistics' || _to.name === 'AdminStatistics')
   ) {
-    return { name: 'Shortages' };
+    return { name: 'Home' };
   }
 
   if (

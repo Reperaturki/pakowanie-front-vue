@@ -26,10 +26,12 @@ test('I-UI: signed-in user leaves registration for home', async () => {
   await router.push('/sign-up')
   expect(router.currentRoute.value.name).toBe('Home')
 })
-test('I-UI: department worker goes to shortages for statistics', async () => {
+test('I-UI: department worker goes home instead of opening statistics', async () => {
   signIn([], 'production')
-  await router.push('/statistics')
-  expect(router.currentRoute.value.name).toBe('Shortages')
+  for (const path of ['/statistics', '/admin-statistics']) {
+    await router.push(path)
+    expect(router.currentRoute.value.name).toBe('Home')
+  }
 })
 test('I-UI: warehouse gets extended statistics and packing queue', async () => {
   signIn(['warehouse'])

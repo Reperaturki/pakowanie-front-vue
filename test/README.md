@@ -49,7 +49,7 @@ Przy błędach sprawdź nazwę etapu, ścieżkę i asercję w wyjściu Vitest. W
 
 Każdy etap ma własną, losową nazwę projektu Compose widoczną w terminalu. Runner buduje obrazy ze źródeł i pliku blokady. Nie montuje katalogów roboczych ani hostowego node_modules. Pliki .env i .npmrc są wykluczone. Kod testów działa jako użytkownik node. Kontenery współdzielą wyłącznie izolowany interfejs loopback odpowiedniego etapu, bez publikacji portów. Usługi zewnętrzne i sprzęt są zastąpione atrapami lub poza zakresem.
 
-Testy bazodanowe oraz testy pary i Chromium korzystają z własnego PostgreSQL 16 i Redisa 7 w pamięci. Prisma db push tworzy schemat w pustej bazie. To nie jest test migracji. Serwer testowy tworzy syntetyczne konta, a klient pobiera je z tymczasowego wolumenu sesji. Po zakończeniu runner usuwa własne kontenery i wolumeny, również po błędnych asercjach. Po twardym przerwaniu sprawdź w Docker Desktop dokładny projekt o nazwie vitest-… z terminala. Nie usuwaj zasobów innych projektów.
+Testy bazodanowe oraz testy pary i Chromium korzystają z własnego PostgreSQL 16 w pamięci. Prisma db push tworzy schemat w pustej bazie. To nie jest test migracji. Serwer testowy tworzy syntetyczne konta, a klient pobiera je z tymczasowego wolumenu sesji. Po zakończeniu runner usuwa własne kontenery i wolumeny, również po błędnych asercjach. Po twardym przerwaniu sprawdź w Docker Desktop dokładny projekt o nazwie vitest-… z terminala. Nie usuwaj zasobów innych projektów.
 
 Testy lokalne korzystają z jsdom, Vue i Pinia. W warehouse.pair.test.mjs dwie próby dotyczą samego API i Socket.IO. V8 pomija vite.config.ts mimo testu proxy.
 

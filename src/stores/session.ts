@@ -12,19 +12,18 @@ export const useSessionStore = defineStore('session', () => {
       isAuthenticated.value &&
       session.value.user.permissionLevel.includes('admin'),
   );
-  const isWarehouse = computed(
-    () =>
-      isAuthenticated.value &&
-      (session.value.user.permissionLevel.includes('warehouse') ||
-        session.value.user.permissionLevel.includes('shop')),
-  );
-  const isProduction = computed(
-    () => isAuthenticated.value && session.value.user.department,
-  );
   const isShop = computed(
     () =>
       isAuthenticated.value &&
       session.value.user.permissionLevel.includes('shop'),
+  );
+  const isWarehouse = computed(
+    () =>
+      isAuthenticated.value &&
+      (session.value.user.permissionLevel.includes('warehouse') || isShop.value),
+  );
+  const isProduction = computed(
+    () => isAuthenticated.value && session.value.user.department,
   );
 
   const fetchSession = async () => {

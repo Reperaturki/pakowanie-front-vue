@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import axios, { AxiosError } from 'axios'
 import { useSessionStore } from '../../src/stores/session'
 import { useUtilsStore, NavigationStatus } from '../../src/stores/utils'
-import { eventBus } from '../../src/eventBus'
 import Root from '../../src/App.vue'
 import Login from '../../src/views/LoginView.vue'
 import Signup from '../../src/views/SignUpView.vue'
@@ -12,7 +11,6 @@ import Profile from '../../src/views/ProfileView.vue'
 import Queue from '../../src/views/ToBePackedView.vue'
 import Worker from '../../src/views/StatisticsView.vue'
 import Admin from '../../src/views/AdminStatisticsView.vue'
-import Shortages from '../../src/views/ShortagesView.vue'
 import Logs from '../../src/views/LogsView.vue'
 import Details from '../../src/views/LogDetailsView.vue'
 import Home from '../../src/views/HomeView.vue'
@@ -31,7 +29,7 @@ vi.mock('vue-router', () => ({
 vi.mock('vue-chartjs', () => ({ Line: { render: () => null } }))
 vi.mock('naive-ui', () => {
   const component = { inheritAttrs: false, render() { return h('div', this.$slots.default?.()) } }
-  const names = 'NDatePicker NSpin NTable NSelect NSwitch NInput NForm NFormItem NRow NCol NButton NModal NAlert NCheckbox NBackTop NImage NDropdown NCard NPagination NAvatar NText NDrawer NDrawerContent NConfigProvider NMessageProvider NLoadingBarProvider NDialogProvider NNotificationProvider'.split(' ')
+  const names = 'NDatePicker NSpin NTable NSelect NSwitch NInput NForm NFormItem NRow NCol NButton NModal NAlert NCheckbox NBackTop NImage NDropdown NCard NAvatar NText NDrawer NDrawerContent NConfigProvider NMessageProvider NLoadingBarProvider NDialogProvider NNotificationProvider'.split(' ')
   return { darkTheme: {}, lightTheme: {}, ...Object.fromEntries(names.map(name => [name, component])), useMessage: () => ui, useLoadingBar: () => ui, useNotification: () => ui }
 })
 let store, pinia, get, post, head, app, root
@@ -239,31 +237,6 @@ test('I-UI: failed worker statistics notify the user', async () => {
   expect(last().type).toBe('error')
   expect(last().content).toContain('503')
 })
-test('I-UI: privileged shortages page loads history, handles pagination and refreshes after completion', async () => {
-  get.mockResolvedValue(success({ shortages: [], count: 75 }))
-  const vm = mount(Shortages)
-  await flush()
-  expect(vm.allShortagesCount).toBe(75)
-  vm.allShortagesPage = 2
-  await flush()
-  expect(get).toHaveBeenCalledWith('warehouse/all-shortages?page=2')
-  post.mockResolvedValue(success({}, 204))
-  await vm.markAsDone('SKU-1')
-  expect(post).toHaveBeenCalledWith('/warehouse/mark-as-done', { sku: 'SKU-1' })
-  expect(get).toHaveBeenLastCalledWith('warehouse/ongoing-shortages')
-})
-test('I-UI: ordinary shortages page does not load admin history and unsubscribes', async () => {
-  store.session.user.permissionLevel = ['user']
-  get.mockResolvedValue(success({ shortages: [] }))
-  mount(Shortages)
-  await flush()
-  eventBus.emit('refreshShortages')
-  await flush()
-  app.unmount()
-  app = undefined
-  eventBus.emit('refreshShortages')
-  expect(get.mock.calls.map(x => x[0])).toEqual(['warehouse/ongoing-shortages', 'warehouse/ongoing-shortages'])
-})
 test('I-UI: log list loads names', async () => {
   get.mockResolvedValue(success({ logs: ['day.log'] }))
   const vm = mount(Logs)
@@ -345,7 +318,7 @@ test('I-UI: root restores session through the provider tree', async () => {
   expect(store.session.user.login).toBe('restored')
   expect(get).toHaveBeenCalledExactlyOnceWith('/users/me')
 })
-test('I-UI: login fields are required; production user is routed after login', async () => {
+test('I-UI: login fields are required and a department worker goes home', async () => {
   const vm = mount(Login)
   for (const key of ['login', 'password']) {
     const validate = vm.rules[key][0].validator
@@ -356,7 +329,19 @@ test('I-UI: login fields are required; production user is routed after login', a
   post.mockResolvedValue(success({ user: { user: { ...user, department: 'A', permissionLevel: ['user'] } } }))
   await vm.login()
   await flush()
-  expect(ui.push).toHaveBeenCalledWith('/statistics')
+  expect(ui.push).toHaveBeenCalledWith('/')
+})
+test.each([
+  ['user', '/statistics'],
+  ['admin', '/admin-statistics'],
+  ['shop', '/to-pack'],
+])('I-UI: login routes %s to %s', async (role, path) => {
+  const vm = mount(Login)
+  vm.formRef = form()
+  post.mockResolvedValue(success({ user: { user: { ...user, permissionLevel: [role] } } }))
+  await vm.login()
+  await flush()
+  expect(ui.push).toHaveBeenCalledWith(path)
 })
 test('I-UI: navbar renders identity; failed logout preserves current session', async () => {
   post.mockRejectedValue(failure(500))
@@ -393,38 +378,6 @@ test('I-UI: notification leads to packing; teardown removes warehouse handler', 
   app.unmount()
   app = undefined
   expect(ui.off).toHaveBeenCalledWith('newOrder', notify)
-})
-test('I-UI: notifications for another department ignored, own and general shortages refresh view', async () => {
-  vi.useFakeTimers()
-  const played = pretendAudio()
-  store.session.user.permissionLevel = ['user']
-  const refresh = vi.fn()
-  eventBus.on('refreshShortages', refresh)
-  try {
-    mount(Wrapper)
-    await vi.advanceTimersByTimeAsync(2100)
-    const notify = ui.on.mock.calls.find(([key]) => key === 'shortageReported')[1]
-    notify('OTHER')
-    expect(played).not.toHaveBeenCalled()
-    for (const dept of ['TEST', undefined]) {
-      ui.create.mockReturnValueOnce({ destroy: vi.fn() })
-      notify(dept)
-      ui.create.mock.calls.at(-1)[0].action().props.onClick()
-      expect(ui.push).toHaveBeenLastCalledWith('/shortages')
-    }
-    expect(refresh).toHaveBeenCalledTimes(2)
-    expect(played).toHaveBeenCalledTimes(2)
-  } finally { eventBus.off('refreshShortages', refresh) }
-})
-test('I-UI: shortages surface transport errors instead of showing success', async () => {
-  get.mockRejectedValue(failure(503))
-  const vm = mount(Shortages)
-  await flush()
-  expect(ui.create.mock.results.map(x => x.value.type)).toEqual(['error', 'error'])
-  post.mockRejectedValue(failure(409))
-  await vm.markAsDone('X')
-  expect(last().type).toBe('error')
-  expect(last().content).toContain('409')
 })
 test('I-UI: failed second query reports incomplete packing dashboard', async () => {
   get.mockResolvedValueOnce(success({ data: [], count: 0 })).mockRejectedValueOnce(failure(503))

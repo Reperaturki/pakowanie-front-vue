@@ -3,7 +3,6 @@ import { createApp, h, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import axios, { AxiosError } from 'axios'
 import { useSessionStore } from '../../src/stores/session'
-import { eventBus } from '../../src/eventBus'
 import Profile from '../../src/views/ProfileView.vue'
 import Queue from '../../src/views/ToBePackedView.vue'
 import Wrapper from '../../src/views/AppWrapper.vue'
@@ -20,7 +19,7 @@ vi.mock('vue-router', () => ({
 vi.mock('vue-chartjs', () => ({ Line: { render: () => null } }))
 vi.mock('naive-ui', () => {
   const component = { inheritAttrs: false, render() { return h('div', this.$slots.default?.()) } }
-  const names = 'NDatePicker NSpin NTable NSelect NSwitch NInput NForm NFormItem NRow NCol NButton NModal NAlert NCheckbox NBackTop NImage NDropdown NCard NPagination NAvatar NText NDrawer NDrawerContent NConfigProvider NMessageProvider NLoadingBarProvider NDialogProvider NNotificationProvider'.split(' ')
+  const names = 'NDatePicker NSpin NTable NSelect NSwitch NInput NForm NFormItem NRow NCol NButton NModal NAlert NCheckbox NBackTop NImage NDropdown NCard NAvatar NText NDrawer NDrawerContent NConfigProvider NMessageProvider NLoadingBarProvider NDialogProvider NNotificationProvider'.split(' ')
   return { darkTheme: {}, lightTheme: {}, ...Object.fromEntries(names.map(name => [name, component])), useMessage: () => ui, useLoadingBar: () => ui, useNotification: () => ui }
 })
 let store, pinia, get, post, app, root
@@ -151,23 +150,14 @@ test('I-UI: przedwczesne opuszczenie strony usuwa oczekującą subskrypcję', as
   await vi.advanceTimersByTimeAsync(2200)
   expect(ui.on).not.toHaveBeenCalled()
 })
-test('I-UI: powiadomienie sklepu odświeża braki, zamknięcie odłącza handler', async () => {
+test('I-UI: sklep otrzymuje powiadomienia o zamówieniach i odłącza nasłuchiwanie po zamknięciu', async () => {
   vi.useFakeTimers()
-  const played = vi.fn()
-  vi.stubGlobal('Audio', class { play = played })
   store.session.user.permissionLevel = ['shop']
-  const update = vi.fn()
-  eventBus.on('refreshShortages', update)
-  try {
-    mount(Wrapper)
-    await vi.advanceTimersByTimeAsync(2200)
-    expect(ui.on).toHaveBeenCalledWith('shortageReported', expect.any(Function))
-    const notify = ui.on.mock.calls.find(([key]) => key === 'shortageReported')[1]
-    notify('BOLL')
-    expect(update).toHaveBeenCalledOnce()
-    expect(played).toHaveBeenCalledOnce()
-    app.unmount()
-    app = undefined
-    expect(ui.off).toHaveBeenCalledWith('shortageReported', notify)
-  } finally { eventBus.off('refreshShortages', update) }
+  mount(Wrapper)
+  await vi.advanceTimersByTimeAsync(2200)
+  expect(ui.on).toHaveBeenCalledExactlyOnceWith('newOrder', expect.any(Function))
+  const notify = ui.on.mock.calls[0][1]
+  app.unmount()
+  app = undefined
+  expect(ui.off).toHaveBeenCalledWith('newOrder', notify)
 })

@@ -315,6 +315,45 @@ test('I-UI: shift totals remain finite for an order after 18:00', async () => {
   vm.dateRange = [Date.parse('2026-01-02'), Date.parse('2026-01-02')]
   await flush()
   expect(Object.values(vm.packedOrdersCount).reduce((a,b) => a+b, 0)).toBe(1)
+  expect(vm.chartData.labels[0]).toBe('6')
+  expect(vm.chartData.labels.at(-1)).toBe('21')
+  expect(vm.chartData.datasets[0].data.slice(-3)).toEqual([0, 0, 1])
+})
+test('I-UI: early and late orders extend the same hourly axis for all workers', async () => {
+  const early = { ...rows[0], updatedAt: '2026-07-01T04:59:00+02:00' }
+  const late = { ...rows[1], user: { ...user, firstName: 'Jan', login: 'jan' }, updatedAt: '2026-07-01T20:15:00+02:00' }
+  get.mockResolvedValue(success({ data: [late, early, { ...early, baselinkerID: '200' }] }))
+  const vm = mount(Admin)
+  vm.dateRange = [Date.parse('2026-07-01'), Date.parse('2026-07-01')]
+  await flush()
+  const labels = Array.from({ length: 17 }, (_, index) => String(index + 4))
+  const gap = Array(15).fill(0)
+  expect(vm.chartData.labels).toEqual(labels)
+  expect(vm.chartData.datasets[0].data).toEqual([2, ...gap, 1])
+  vm.updateChartData('employee')
+  expect(vm.chartData.labels).toEqual(labels)
+  const series = Object.fromEntries(vm.chartData.datasets.map(({ label, data }) => [label, data]))
+  expect(series['Ada Lab']).toEqual([2, ...gap, 0])
+  expect(series['Jan Lab']).toEqual([0, ...gap, 1])
+})
+test('I-UI: hourly range resets to 6–18 after refreshing late or early orders', async () => {
+  const early = { ...rows[0], updatedAt: '2026-01-02T00:01:00+01:00' }
+  get.mockResolvedValue(success({ data: [early] }))
+  const vm = mount(Admin)
+  vm.dateRange = [Date.parse('2026-01-02'), Date.parse('2026-01-02')]
+  await flush()
+  expect(vm.chartData.labels[0]).toBe('0')
+  expect(vm.chartData.labels.at(-1)).toBe('18')
+  expect(vm.chartData.datasets[0].data[0]).toBe(1)
+
+  const standardHours = Array.from({ length: 13 }, (_, index) => String(index + 6))
+  get.mockResolvedValue(success({ data: rows }))
+  await vm.loadData()
+  expect(vm.chartData.labels).toEqual(standardHours)
+  get.mockResolvedValue(success({ data: [] }))
+  await vm.loadData()
+  expect(vm.chartData.labels).toEqual(standardHours)
+  expect(vm.chartData.datasets[0].data).toEqual(Array(13).fill(0))
 })
 test('I-UI: a 503 from the log API is surfaced', async () => {
   get.mockRejectedValue(failure(503))

@@ -8,7 +8,12 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
-    "test": "node --test"
+    "test": "vitest run",
+    "test:unit": "vitest run --mode unit",
+    "test:integration": "vitest run --mode integration",
+    "test:coverage": "vitest run --coverage",
+    "test:pair": "vitest run --mode pair",
+    "test:e2e": "vitest run --mode e2e"
   },
   "dependencies": {
     "@chenfengyuan/vue-barcode": "^2.0.2",
@@ -31,7 +36,11 @@
     "sass": "1.109.0",
     "typescript": "6",
     "vite": "^8.4.6",
-    "vue-tsc": "^3.4.5"
+    "vue-tsc": "^3.4.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "jsdom": "31.3.0",
+    "playwright-core": "1.66.1",
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": "^24.0.0"
